@@ -26,11 +26,28 @@ automation keeps working. Server locks cannot be picked.
 
 ## Access
 
-PUBLIC and unowned locks are open to everyone. A PRIVATE lock opens for the owning
-character only. A GUILD lock opens for characters in the guild the owner's locks
-follow, compared by guild incarnation, so a disbanded and recreated guild with the
-same name does not inherit access. A FACTION lock opens for characters whose guild
-is in the same faction as that guild.
+PUBLIC and unowned locks are open to everyone (outsiders take under the
+[public-take allowance](#public-takes)). A PRIVATE lock opens for the owning
+character only.
+
+Since 1.11.0 a GUILD or FACTION container or display lock stores the group it was set
+to (`lockGroup`): the guild incarnation for GUILD, the faction ID for FACTION, read
+from the owner's lock guild when the owner rotates into that state. A GUILD lock then
+opens for characters in the guild with that incarnation, so a disbanded and recreated
+guild with the same name does not inherit access. A FACTION lock opens for characters
+in any guild of that faction. Both hold whoever owns the lock now: an owner who leaves
+the group loses access, rotation and breaking with everyone else. Once SimpleFactions
+confirms the guild or faction no longer exists, the lock falls back to its owner.
+While SimpleFactions cannot answer, only the owner opens a grouped lock. The leader of
+the stored faction can take over a FACTION lock with the usual shift-left-click; the
+state and group stay, and an unowned half of a double chest keeps following its
+partner. Doors (key-only) and furniture locks have no group.
+
+A lock without a stored group (written before 1.11.0, or whose owner had no guild or
+faction when it was set) follows the owner's lock guild as described below. A GUILD
+lock opens for characters in the guild the owner's locks follow, compared by guild
+incarnation, and a FACTION lock for characters whose guild is in the same faction as
+that guild.
 
 The guild a lock follows comes from SimpleFactions' `lockGuild`: the owner's current
 guild while they live, and the guild they belonged to when they died afterwards. A
@@ -48,6 +65,47 @@ to both halves, nobody can rotate the chest (staff included), thieves cannot pic
 and staff see it in the quarantine list until they set one owner with
 `/thievery locks setowner`.
 
+## Public takes
+
+Since 1.11.0 an owned PUBLIC container still opens for everyone, but only its owner,
+characters in the owner's current faction (or the owner's guild, when the owner has
+no faction) and staff take freely. Membership is checked at every click, so leaving
+the faction with the container open limits the very next click. Everyone else
+is an outsider and shares one allowance per owning character: the total item value
+they may take over a rolling window (`public-takes.allowance`, default 90, over
+`public-takes.window-hours`, default 24). The allowance is pooled across all of that
+character's containers of every type and across all outsiders. Only value counts,
+not item count. Values are Thievery's item values; shulker boxes and bundles add the
+value of their contents, however deep. An item that cannot be read, nests deeper than
+four levels or holds more than 1,000 stacks cannot be taken. A stack is taken as far
+as the allowance reaches, and a single item worth more than what is left stays.
+
+With `public-takes.deposit-credit` on (the default), an outsider may also take back
+as much value as they themselves put into that owner's containers. Credit is spent
+before the shared pool and never refunds it. It is earned only for what the container
+accepted, never for deposits into droppers, dispensers, hoppers or crafters, never for
+hopper transfers and never while exempt. A pair's credit is wiped once the depositor
+becomes a faction-mate of the owner or the owner counts as abandoned.
+
+An owner whose whole account has been offline at least SimpleFactions' inactivity
+limit (`InactivityRules.isInactive`, 28 days on SimpleFactions 4.5x) counts as
+abandoned and has no allowance. An unknown last-seen time keeps the allowance.
+
+An outsider's view is the real container, but only two clicks work: a left or
+shift-left click on a container slot takes that stack into their inventory, and the
+same click on a stack in their own inventory deposits it. Both are done by Thievery
+and checked at that moment. A click another plugin already refused is left alone.
+Every other click (right-click, number keys, offhand
+swap, double-click collect, drop, middle-click) and every drag is refused. Deposits
+go only into plain grids: chests, barrels, shulker boxes, dispensers, droppers and
+hoppers. When the allowance runs out the taker is told how long until enough value
+frees up. Outsiders cannot break an owned PUBLIC container that holds anything
+unless its owner is abandoned. A legacy double chest whose halves have two owners
+lets nobody but staff take, not even either owner, until staff give it one owner. Taking under the allowance is not thievery: it drops no
+clues, needs no trait and tells the owner nothing. Lockpicking is unchanged, and an
+exhausted allowance never makes a PUBLIC chest pickable. `public-takes.enabled:
+false` restores unlimited public takes.
+
 ## Automation
 
 A block hopper moves items only to and from containers with exactly its own owner,
@@ -57,7 +115,8 @@ its main's chest.
 
 A hopper minecart has no owner. Its moves are cancelled whenever the source or
 destination is an owned container that is not PUBLIC, including either half of a
-double chest. Owners cannot drain their own private storage with a hopper minecart;
+double chest. While the public-take allowance is on it also pulls from no owned
+container at all, PUBLIC included, but still feeds PUBLIC ones. Owners cannot drain their own private storage with a hopper minecart;
 use a block hopper, or make the chest PUBLIC. A block hopper that pushes into an
 entity container, such as a chest minecart, is unaffected.
 
@@ -188,6 +247,16 @@ need TLibs 2.5.0, and without it use the UUID. A door whose record has lost its 
 its strength cannot be repaired this way, so the lock is never weakened: break the
 door in Creative to remove it. Fixed records leave the quarantine list straight away.
 
+`setowner` binds a GUILD or FACTION lock to the new owner's current group (none for
+`server`, which forces PRIVATE). On a container it also closes every open view of it,
+so the next opening is decided for the new owner.
+
+`/thievery allowance <character|uuid> [reset]` shows an owner's public-take
+allowance: value taken by outsiders inside the window, what is left, when all of it
+is back, and every outsider's deposit credit. `reset` clears the pool and keeps the
+credit. `/thievery resetcooldowns <player|all>` also resets the allowance of that
+account's characters, or everyone's.
+
 `setowner` completion offers `server` and current living online characters. It
 uses canonical character UUIDs for multiword or ambiguous names; single-token
 names are suggested only when they resolve uniquely. Offline character IDs remain
@@ -204,6 +273,20 @@ or `SERVER` (stored as the nil UUID):
 | Doors | `plugins/Thievery/door-data/<chunkX>_<chunkZ>/<x>_<y>_<z>.json` | `ownerUUID`, `ownerKind` |
 | Entities | `plugins/Thievery/entities/<entityUuid>.json` | `owner`, `ownerKind` |
 | Furniture | InteractibleFurniture variables | `thievery.owner`, `thievery.ownerKind` |
+
+Container and entity records of GUILD and FACTION locks may also carry `lockGroup`
+(the guild incarnation or faction ID). It is written only when set; a missing, null or
+blank value means the lock follows its owner, and a non-text value makes the record
+unreadable.
+
+The public-take ledger is `plugins/Thievery/public-takes.json`: per owning character,
+the value outsiders took in each minute still inside the window, and per outsider per
+owner, their deposit credit. It holds no item history. It is saved every minute
+and on disable. A file that cannot be read (or comes from a newer version) is never
+overwritten: outsiders take nothing from public containers until it is fixed or
+removed and the server restarts, so no spent allowance comes back. An estate
+does not move the ledger: an heir starts with a fresh allowance and credit held with
+the dead owner is dropped.
 
 Every write goes to a temporary file in the same directory and is then moved into
 place atomically. A record is written only when it changed; owner, kind and state
@@ -277,7 +360,20 @@ otherwise the file keeps (or gets back from the archive) its original bytes and 
 entry is marked `"skipped": true`. A journal is never archived twice, and a completed journal is never
 replayed.
 
+### Lock group fill
+
+After the lock pass, every boot binds each GUILD or FACTION character lock without a
+`lockGroup` to its owner's current group. The original bytes of every file it
+rewrites go to `plugins/Thievery/migrations/backup/lock-groups-<yyyyMMdd-HHmmss>.zip`
+first, and only the `lockGroup` property is added, so unknown fields survive. Records
+whose owner has no guild or faction stay unbound and are retried every boot. The pass
+skips entirely while SimpleFactions is not ready, and a failure or SimpleFactions API
+mismatch is logged without holding the locks back. Doors are never touched.
+
 ## Rolling back
+
+Jars older than 1.11.0 ignore `lockGroup` and `public-takes.json`: their GUILD and
+FACTION locks follow the owner's lock guild again and public takes are unlimited.
 
 Stop the server and roll back the whole stage 6a set together. Thievery's part is the
 offline tool [`tools/thievery_rollback.py`](https://github.com/TF-Minecraft/Thievery/blob/main/tools/thievery_rollback.py)
