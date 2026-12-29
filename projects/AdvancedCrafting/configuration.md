@@ -35,8 +35,9 @@ Recipe/profession permissions use the configured `permission-prefix` and namespa
 | `/ac give alloy <id> [player]` | Give an alloy item |
 | `/ac give equipment <recipe> <ingredient.id\|alloy.id> [player] [quality]` | Give finished equipment using the separate staff permission described below |
 | `/ac alloy info <id>` | Show alloy information |
+| `/ac alloy colour <id> #rrggbb [#rrggbb]` | Recolour an alloy name: one colour, or a gradient between two |
 | `/ac craft <percent>` | Arm the player's next station craft for 30 seconds, clamping quality to 0–100 |
-| `/alloy name <name>` | Name an alloy through the existing player workflow |
+| `/alloy name [#rrggbb]<name>` | Name a newly discovered alloy, see [Alloy names](#alloy-names) |
 
 All `/ac` actions above except `give equipment` require the admin permission.
 `give equipment` uses its configured permission; `/alloy name` follows its own
@@ -44,6 +45,25 @@ alloy manager checks. Consult
 [CommandManager](https://github.com/TF-Minecraft/AdvancedCrafting/blob/main/src/main/java/net/tfminecraft/advancedcrafting/managers/CommandManager.java)
 for parsing and player/console restrictions. Use a restart when changing plugin
 JARs; configuration reload does not replace loaded classes.
+
+## Alloy names
+
+A player names a newly discovered alloy with up to 32 letters, underscores (shown as
+spaces) and apostrophes, at least one of them a letter. A colour in front, as in
+`/alloy name #c79c4bKepler's_Bronze`, is optional; without one the alloy keeps the
+colour it was forged with. The alloy ID is the lower-case name without colour and
+apostrophes (`keplers_bronze`), so "Keplers" and "Kepler's" count as the same name.
+
+`/ac alloy colour` changes only how the name is shown. The ID, stats and recipe stay.
+The alloy file is first copied to `data/alloy-backups/recolour-<time>/`; if saving
+fails, the alloy keeps its old colour. It cannot be used while the alloy's
+discoverer is still being asked for a name.
+
+Alloy items already in the world take the new colour, and stack with new ones: at
+once for online players, otherwise on join, when a storage is opened or when the item
+is clicked, held or dropped. Items renamed at an anvil are left alone. Finished gear
+keeps the colour it was made with. New gear starts in the alloy's first colour, and a
+gradient carries on through the alloy's name.
 
 ## Staff equipment grants
 
